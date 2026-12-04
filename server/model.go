@@ -63,8 +63,8 @@ func parseFromModel(ctx context.Context, name model.Name, fn func(api.ProgressRe
 		switch layer.MediaType {
 		case "application/vnd.yollama.image.model",
 			"application/vnd.yollama.image.projector",
-			"application/vnd.yollama.image.adapter",
-			manifest.MediaTypeImageDraft:
+			"application/vnd.yollama.image.adapter"://,
+			//manifest.MediaTypeImageDraft:
 			blobpath, err := manifest.BlobsPath(layer.Digest)
 			if err != nil {
 				return nil, err

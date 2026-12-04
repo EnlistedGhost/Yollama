@@ -11,6 +11,12 @@
 //
 // llama-server auto-detects GPU layers (-ngl), thread count (-t), and flash
 // attention (--flash-attn).
+//
+// NOTE: Large sections of this file have bee neither disabled, orphaned or removed.
+// 		 It is likely to come across functions currently that do not tie into other 
+//		 parts of Yollama. Refactoring will resolve this over time, I'm just one guy! 
+//		 (Lol!)
+//
 package llm
 
 import (
@@ -48,8 +54,11 @@ import (
 	"github.com/EnlistedGhost/Yollama/ml"
 )
 
+// Placeholder NumBatch value, set during routes, sched, 
+// and config-readout (later in this file)
 var globalModelNumBatch = 1024
 
+// Global value shared, set, and called among routes.go, sched.go and this file
 func SetGlobalModelNumBatchNum(globalBatchNum int) {
 	globalModelNumBatch = globalBatchNum
 }
@@ -261,11 +270,11 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 		port = 9229
 	}
 
-	// NOTES: IGNORE THESE COMMENTS, they are for myself as notes only.
+	// NOTES: IGNORE THESE COMMENTS, they are for myself as personal notes only!
 	//
-	// Build CLI flags — minimal set, let llama-server auto-detect the rest
-	// DO NOT cache prompt, that's bullshit to reuse my prompts (our prompts)
-	// Fuck drafting
+	// Build CLI flags (minimal set) - let llama-server auto-detect the rest...
+	// DO NOT cache prompt, that's bullshit to reuse prompts, no one needs re-chewed food!
+	// Fuck drafting/MTP and speculative decoding, that's all there is to it.
 	params := []string{
 		"--model", launch.modelPath,
 		"--port", strconv.Itoa(port),
@@ -277,7 +286,6 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 		"--no-repack",
 		"--spec-draft-n-max", "0",
 		"--ctx-checkpoints", "0",
-		"--reasoning-budget", "-1",
 		"--keep", "0",
 		"--cache-reuse", "0",
 		"--no-cache-prompt",
@@ -290,12 +298,9 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 		"--threads-http", "12",
 		"--parallel", "2",
 		"--split-mode", "layer",
-		"-fa", "on",
 		"--fit", "on",
 		"--cache-type-k", "f16",
 		"--cache-type-v", "f16",
-		//"--agent",
-    	//"--video-ffmpeg-dir", "/home/sera/.glassmorphic/.glassmorphism_media",
 	}
 
 	// Append additional params
@@ -304,7 +309,7 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 	params = appendMMProjArgs(params, launch)
 	params = appendMmapArgs(params, launch.opts)
 	params = appendLocalFileArgs(params, launch.opts)
-	//params = appendFlashAttentionArgs(params, launch.gpus)
+	params = appendFlashAttentionArgs(params, launch.gpus)
 	params = appendCtxArgs(params, launch.opts)
 	params = appendBatchArgs(params, launch.opts)
 	params = appendMediaArgs(params, launch.opts)
@@ -461,7 +466,8 @@ func appendLlamaServerLogArgs(params []string) []string {
 
 func appendMediaArgs(params []string, opts api.Options) []string {
 	//--image, --audio, --video FILE
-	// Hey... Hey go-lang? GO FUCK YOURSELF!
+	// Hey... Hey Go-Lang? GO FUCK YOURSELF!
+	// TODO: I need to finish my custom C/C++ runner or rewrite this in C/C++
 	return params
 }
 
@@ -487,6 +493,7 @@ func appendLocalFileArgs(params []string, opts api.Options) []string {
     return params
 }
 
+// TODO: Figure out GoLangs very "specific" variable handling and finish this...
 func appendMmapArgs(params []string, opts api.Options) []string {
 	fCheckedLlama, fLegacyLlama, vMsg := should_Append_Llama_Args()
 
@@ -509,6 +516,7 @@ func appendMmapArgs(params []string, opts api.Options) []string {
     		if opts.UseMMap != false {
 				fmt.Printf("[YOLLAMA] | ✅ (llama-server) Using API Options defined MMap value: %s\n", opts.UseMMap)
 				params = append(params, "--load-mode", "mmap")
+				params = append(params, "--lazy-mode", "on")
 			} else {
 				fmt.Printf("[YOLLAMA] | ✅ (llama-server) Using API Options defined MMap value: %s\n", opts.UseMMap)
 				params = append(params, "--load-mode", "mlock")
@@ -517,6 +525,7 @@ func appendMmapArgs(params []string, opts api.Options) []string {
 		} else { */
     		fmt.Printf("[YOLLAMA] | (llama-server) - Llama.cpp is New-Type Version: %s\n", vMsg)
     		params = append(params, "--load-mode", "mmap")
+    		params = append(params, "--lazy-mode", "on")
     		
     	//}
     }
@@ -524,7 +533,7 @@ func appendMmapArgs(params []string, opts api.Options) []string {
     return params
 }
 
-// getYollamaTLSConfigPath returns the full path to the llama-cpp_v.conf file.
+// get_Llama_CPP_v_ConfigPath returns the full path to the llama-cpp_v.conf file.
 func get_Llama_CPP_v_ConfigPath() (string, error) {
     // 1. Get the dynamic home directory path
     rootDir, err := os.UserHomeDir()
@@ -541,8 +550,8 @@ func get_Llama_CPP_v_ConfigPath() (string, error) {
     return v_Llama_Path, err
 }
 
-// readYollamaTLSConfig reads the config file and returns true if TLS is enabled.
-// The file should contain either 1 (true) or 0 (false).
+// read_Llama_V_Num reads the config file and returns the llama.cpp build number.
+// The file should contain a numerical integer ONLY.
 func read_Llama_V_Num(v_llama_Path string) (int, error) {
     // Read entire file into byte slice
     v_Llama_Data, err := os.ReadFile(v_llama_Path)
@@ -563,7 +572,7 @@ func read_Llama_V_Num(v_llama_Path string) (int, error) {
 }
 
 func get_Llama_V_Num() (int, error) {
-	// Get the Ctx config file path
+	// Get the version config file path
 	path_v_num, err := get_Llama_CPP_v_ConfigPath()
     if err != nil {
         slog.Error("[YOLLAMA] | ❌ Failed to resolve Llama.cpp Version file path.", "error", err)
@@ -572,10 +581,10 @@ func get_Llama_V_Num() (int, error) {
         fmt.Printf("[YOLLAMA] | ✅ Fetched configured Llama.cpp Version file path: %s\n", path_v_num)
     }
 
-	// Read the Ctx value
+	// Read the version value
     Llama_V_num, err := read_Llama_V_Num(path_v_num)
     if err != nil {
-        // Fail open to base default Ctx (we set 0 here for now)
+        // Fail open to base default version (we set 0 here for now)
         slog.Warn("[YOLLAMA] | ⚠️ Llama.cpp Version file unreadable; defaulting to static numCtx.", "error", err)
         return 0, err
     } else {
@@ -603,7 +612,7 @@ func should_Append_Llama_Args() (bool, bool, string) {
 	return true, false, "Llama.cpp Version Was Verified!"
 }
 
-// getYollamaTLSConfigPath returns the full path to the yollama_tls.conf file.
+// getYollamaCtxConfigPath returns the full path to the yollama_ctx.conf file.
 func getYollamaCtxConfigPath() (string, error) {
     // 1. Get the dynamic home directory path
     homeUserDir, err := os.UserHomeDir()
@@ -620,8 +629,8 @@ func getYollamaCtxConfigPath() (string, error) {
     return ctxConfigPath, err
 }
 
-// readYollamaTLSConfig reads the config file and returns true if TLS is enabled.
-// The file should contain either 1 (true) or 0 (false).
+// readYollamaCtxConfig reads the config file and return CTX token count requested.
+// The file should contain a number integer ONLY.
 func readYollamaCtxConfig(ctxConfigPath string) (int, error) {
     // Read entire file into byte slice
     ctxConfigData, err := os.ReadFile(ctxConfigPath)
@@ -811,27 +820,51 @@ func readThinkingConfig(tlsConfigPath string) (bool, error) {
     return numThink == 1, nil
 }
 
+// Later add "string" return onto "bool, error" for reasoning budget
 func getValueThinkingConfig() (bool, error) {
     // Check for yollama_think.conf config for server mode
     pathThinkConfig, err := getPathThinkingConfig()
     if err != nil {
         slog.Error("[YOLLAMA] | ❌ Failed to resolve TLS config path.", "error", err)
+        //return "0", false, err
         return false, err
     } else {
         slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured TLS config path: %s\n", pathThinkConfig))
     }
 
     // Read the Thinking enable/disable value (1 = true, 0 = false)
+    // Also attempt to grab second line value (reasoning budget integer)
+    //var thinkEnabled = "0"
+    //var thinkBudget = "0"
     thinkEnabled, err := readThinkingConfig(pathThinkConfig)
+    //thinkReadData, err := readThinkingConfig(pathThinkConfig)
+    //for i, line := range thinkReadData {
+    //	if i == 0 {
+    //		thinkEnabled = line
+    //	} else {
+    //		thinkBudget = line
+    //	}
+    //}
+
     if err != nil {
-        // Fallback to plain thinking disabled
-        return false, fmt.Errorf("failed to retrieve thinking setting: %w", err)
+        // Fallback to thinking disabled
+        //return  "0", false, fmt.Errorf("failed to retrieve thinking setting: %w", err)
+        return  false, fmt.Errorf("failed to retrieve thinking setting: %w", err)
     } else if thinkEnabled {
-        slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured TLS enabled value: %t", thinkEnabled))
+        slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured THINKING (enabled) value: %t", thinkEnabled))
+        //if thinkBudget != "0" {
+    	//	slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured Thinking Budget value: %t", thinkBudget))
+    	//} else {
+    	//	slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Setting DEFAULT Thinking Budget value: %t", thinkBudget))
+    	//	thinkBudget = "2048"
+    	//}
     } else {
-    	slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured TLS enabled value: %t", thinkEnabled))
+    	slog.Info(fmt.Sprintf("[YOLLAMA] | ✅ Fetched configured THINKING (disabled) value: %t", thinkEnabled))
     }
 
+
+
+    //return thinkBudget, thinkEnabled, nil
     return thinkEnabled, nil
 }
 
@@ -841,12 +874,16 @@ func appendThinkingArgs(params []string, opts api.Options) []string {
 		fmt.Printf("[YOLLAMA] | ⚠️ (llama-server) Using Fallback Thinking/Reasoning setting: Thinking OFF\n")
 		// Fallback to Reasoning disabled
 		params = append(params, "--reasoning", "off", "--reasoning-format", "deepseek-legacy")
+		params = append(params, "--reasoning-budget", "0")
 	} else if (ThinkOpts) {
 		fmt.Printf("[YOLLAMA] | ✅ (llama-server) Using configured Thinking/Reasoning setting: Thinking ON\n")
 		params = append(params, "--reasoning", "on", "--reasoning-format", "deepseek-legacy")
+		// Temporarily static value until config handling is updated
+		params = append(params, "--reasoning-budget", "2048")
 	} else {
 		fmt.Printf("[YOLLAMA] | ❔ (llama-server) Using configured Thinking/Reasoning setting: Thinking OFF\n")
 		params = append(params, "--reasoning", "off", "--reasoning-format", "deepseek-legacy")
+		params = append(params, "--reasoning-budget", "0")
 	}
 
 	return params

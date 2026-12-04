@@ -1,317 +1,347 @@
 package manifest
 
 import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
+    "errors"
+    "fmt"
+    "os"
+    "path/filepath"
+    "strings"
+    "log/slog"
 
-	"github.com/EnlistedGhost/Yollama/envconfig"
-	"github.com/EnlistedGhost/Yollama/types/model"
+    "github.com/EnlistedGhost/Yollama/envconfig"
+    "github.com/EnlistedGhost/Yollama/types/model"
 )
 
 var ErrInvalidDigestFormat = errors.New("invalid digest format")
 var fThrewConsoleLog = 0
 var fThrewConsoleErr = false
 
-// getYollamaTLSConfigPath returns the full path to the llama-cpp_v.conf file.
+// get_Aux_Model_Path returns the full path to the llama-cpp_v.conf file.
 func get_Aux_Model_Path() (string, error) {
-    // 1. Get the dynamic home directory path
     rootDir, err := os.UserHomeDir()
     if err != nil {
-        	fmt.Errorf("[YOLLAMA] | ❌ Aux model (secondary) pathing file error: %v", err)
+        fmt.Errorf("[YOLLAMA] | ❌ Aux model (secondary) pathing file error: %v", err)
         return "", err
     }
 
-    // 2. Safely join the home directory with the .yollama folder
     v_file_path := filepath.Join(rootDir, ".yollama")
     if fThrewConsoleLog < 3 {
         fmt.Println("Aux model Config - Checking Primary Directory:", v_file_path)
     }
-
-    fThrewConsoleLog += 1
+    fThrewConsoleLog++
 
     v_Llama_Path := filepath.Join(v_file_path, "yollama_paths.conf")
     return v_Llama_Path, err
 }
 
-// readYollamaTLSConfig reads the config file and returns true if TLS is enabled.
-// The file should contain either 1 (true) or 0 (false).
-func read_Aux_Model_Path(found_model_aux_path string) (string, error) {
-    // Read entire file into byte slice
-    get_Aux_Model_Path, err := os.ReadFile(found_model_aux_path)
+// read_Aux_Model_Paths reads the config file and returns all configured paths.
+// Supports newline-separated or comma-separated paths.
+func read_Aux_Model_Paths(found_model_aux_path string) ([]string, error) {
+    content, err := os.ReadFile(found_model_aux_path)
     if err != nil {
-        	return "None", fmt.Errorf("[YOLLAMA] | failed to read aux model config file: %w", err)
+        return nil, fmt.Errorf("[YOLLAMA] | failed to read aux model config file: %w", err)
     }
 
-    // Convert bytes to string (trim whitespace and newlines)
-    path_string := strings.TrimSpace(string(get_Aux_Model_Path))
+    // Split by newlines and/or commas
+    rawPaths := strings.FieldsFunc(string(content), func(r rune) bool {
+        return r == '\n' || r == ','
+    })
 
-    return path_string, nil
+    var paths []string
+    for _, p := range rawPaths {
+        trimmed := strings.TrimSpace(p)
+        if trimmed != "" && trimmed != "None" {
+            paths = append(paths, trimmed)
+        }
+    }
+
+    return paths, nil
 }
 
-func report_Aux_Model_Path() (string, error) {
-	// Get the aux model config file path
-	path_aux_models, err := get_Aux_Model_Path()
+// report_Aux_Model_Paths returns all configured auxiliary model manifest directories.
+func report_Aux_Model_Paths() ([]string, error) {
+    path_aux_models, err := get_Aux_Model_Path()
     if err != nil {
         fmt.Errorf("[YOLLAMA] | ❌ Failed to resolve aux model-location config file path.", "error", err)
-		return "None", err
-    } else {
-        if fThrewConsoleLog < 3 {
-        	fmt.Printf("[YOLLAMA] | ✅ Fetched configured aux model-location file path: %s\n", path_aux_models)
-        }
-
-        fThrewConsoleLog += 1
+        return nil, err
     }
 
-    secondary_aux_model_path, err := read_Aux_Model_Path(path_aux_models)
+    if fThrewConsoleLog < 3 {
+        fmt.Printf("[YOLLAMA] | ✅ Fetched configured aux model-location file path: %s\n", path_aux_models)
+    }
+    fThrewConsoleLog++
+
+    aux_paths, err := read_Aux_Model_Paths(path_aux_models)
     if err != nil {
-        if fThrewConsoleErr == false {
-        	fmt.Printf("[YOLLAMA] | ⚠️ Llama.cpp aux model-location file unreadable; defaulting to 'None'", "error", err)
+        if !fThrewConsoleErr {
+            fmt.Printf("[YOLLAMA] | ⚠️ Llama.cpp aux model-location file unreadable; defaulting to empty list", "error", err)
         }
         fThrewConsoleErr = true
-        return "None", err
-    } else {
-      	if fThrewConsoleLog < 3 {
-        	fmt.Printf("[YOLLAMA] | ✅ Fetched aux model-location file with value: %s\n", secondary_aux_model_path)
-        }
-        fThrewConsoleLog += 1
+        return nil, err
     }
 
-    return secondary_aux_model_path, nil
+    if fThrewConsoleLog < 3 {
+        fmt.Printf("[YOLLAMA] | ✅ Fetched aux model-location file with %d paths\n", len(aux_paths))
+    }
+    fThrewConsoleLog++
+
+    return aux_paths, nil
 }
 
 func report_Primary_Model_Path() (string, error) {
-	path := filepath.Join(envconfig.Models(), "manifests")
-	if err := os.MkdirAll(path, 0o755); err != nil {
-		return "None", fmt.Errorf("%w: ensure path elements are traversable", err)
-	}
-
-	return path, nil
+    path := filepath.Join(envconfig.Models(), "manifests")
+    if err := os.MkdirAll(path, 0o755); err != nil {
+        return "", fmt.Errorf("%w: ensure path elements are traversable", err)
+    }
+    return path, nil
 }
 
 func PrimaryPath() (string, error) {
-	Pime_Model_Path, err := report_Primary_Model_Path()
-	if err != nil {
-		return "None", fmt.Errorf("Primary file path Check Failure!")
-	}
-
-	return Pime_Model_Path, nil
+    pimeModelPath, err := report_Primary_Model_Path()
+    if err != nil {
+        return "", fmt.Errorf("Primary file path Check Failure!")
+    }
+    return pimeModelPath, nil
 }
 
-func AuxPath() (string, error) {
-	Aux_Model_Path, err_path := report_Aux_Model_Path()
-	if err_path != nil {
-		return "None", fmt.Errorf("Aux file path Check Failure!")
-	}
+// AuxPaths returns all auxiliary manifest directories (each with "manifests" subfolder).
+func AuxPaths() ([]string, error) {
+    auxBasePaths, err := report_Aux_Model_Paths()
+    if err != nil {
+        return nil, fmt.Errorf("Aux file path Check Failure!")
+    }
 
-	path := filepath.Join(Aux_Model_Path, "manifests")
-	if err := os.MkdirAll(path, 0o755); err != nil {
-		return "None", fmt.Errorf("%w: ensure path elements are traversable", err)
-	}
+    var manifestDirs []string
+    for _, basePath := range auxBasePaths {
+        manifestDir := filepath.Join(basePath, "manifests")
+        if err := os.MkdirAll(manifestDir, 0o755); err != nil {
+            return nil, fmt.Errorf("%w: ensure path elements are traversable", err)
+        }
+        manifestDirs = append(manifestDirs, manifestDir)
+    }
 
-	return path, nil
+    return manifestDirs, nil
 }
 
-func Path() (string, string, bool, error) {
-	path, err := PrimaryPath()
-	if err != nil {
-		if fThrewConsoleErr == false {
-        	fmt.Printf("[YOLLAMA] | ⚠️ Primary Model-Storage location and pathing disabled!")
+// PathResult holds the result of a path resolution.
+type PathResult struct {
+    PrimaryPath string
+    AuxPaths    []string
+    HasAux      bool
+    Error       error
+}
+
+// Path returns all model storage paths (primary + auxiliaries).
+func Path() *PathResult {
+    result := &PathResult{}
+
+    // Primary path
+    primary, err := PrimaryPath()
+    if err != nil {
+        if !fThrewConsoleErr {
+            fmt.Printf("[YOLLAMA] | ⚠️ Primary Model-Storage location and pathing disabled!")
         }
         fThrewConsoleErr = true
-	}
+        result.Error = err
+    } else {
+        result.PrimaryPath = primary
+    }
 
-	path_aux, aux_err := AuxPath()
-	incl_aux := true
-	if aux_err != nil {
-		incl_aux = false
-		if fThrewConsoleErr == false {
-        	fmt.Printf("[YOLLAMA] | ⚠️ Auxiliary Model-Storage location and pathing disabled!")
+    // Auxiliary paths
+    auxPaths, auxErr := AuxPaths()
+    if auxErr != nil {
+        if !fThrewConsoleErr {
+            fmt.Printf("[YOLLAMA] | ⚠️ Auxiliary Model-Storage location and pathing disabled!")
         }
         fThrewConsoleErr = true
-	}
+        result.Error = auxErr
+    } else {
+        result.AuxPaths = auxPaths
+        result.HasAux = len(auxPaths) > 0
+    }
 
-	if err != nil && aux_err != nil {
-		return "None", path_aux, incl_aux, fmt.Errorf("%w: ensure path elements are traversable", err)
-	}
+    if result.Error != nil && !result.HasAux {
+        return result
+    }
 
-	return path, path_aux, incl_aux, nil
+    return result
 }
 
-// ScanAllManifests returns a combined list of manifests
+// ScanAllManifests returns a combined list of manifests from all configured directories.
 func ScanAllManifests() ([]string, error) {
-	primaryPath, auxPath, inclAux, err := Path()
-	if err != nil {
-		return nil, err
-	}
+    result := Path()
+    if result.Error != nil {
+        return nil, result.Error
+    }
 
-	// Use a map to effortlessly prevent duplicate entries if a model is in both directories
-	foundModels := make(map[string]bool)
+    foundModels := make(map[string]bool)
 
-	// Helper closure to scan a specific manifest folder
-	scanDir := func(basePath string) {
-		if basePath == "" || basePath == "None" {
-			return
-		}
-		// Recursively walk the directory looking for manifest files
-		_ = filepath.WalkDir(basePath, func(path string, d os.DirEntry, walkErr error) error {
-			if walkErr != nil || d.IsDir() {
-				return nil
-			}
-			// Get the relative path starting from the manifests folder root
-			relPath, err := filepath.Rel(basePath, path)
-			if err == nil {
-				foundModels[relPath] = true
-			}
-			return nil
-		})
-	}
+    scanDir := func(basePath string) {
+        if basePath == "" || basePath == "None" {
+            return
+        }
+        _ = filepath.WalkDir(basePath, func(path string, d os.DirEntry, walkErr error) error {
+            if walkErr != nil || d.IsDir() {
+                return nil
+            }
+            relPath, err := filepath.Rel(basePath, path)
+            if err == nil {
+                foundModels[relPath] = true
+            }
+            return nil
+        })
+    }
 
-	// 1. Scan primary directory
-	scanDir(primaryPath)
+    // Scan primary directory
+    scanDir(result.PrimaryPath)
 
-	// 2. Scan auxiliary directory if healthy
-	if inclAux {
-		scanDir(auxPath)
-	}
+    // Scan all auxiliary directories
+    for _, auxPath := range result.AuxPaths {
+        scanDir(auxPath)
+    }
 
-	// Convert map keys back into a clean string slice of model paths
-	var allModels []string
-	for modelPath := range foundModels {
-		allModels = append(allModels, modelPath)
-	}
+    var allModels []string
+    for modelPath := range foundModels {
+        allModels = append(allModels, modelPath)
+    }
 
-	return allModels, nil
+    return allModels, nil
 }
-
 
 // PathForName returns the path to the manifest file for a specific model name.
+// Checks primary first, then auxiliary paths in order.
 func PathForName(n model.Name) (string, error) {
-	if !n.IsValid() {
-		return "", os.ErrNotExist
-	}
+    if !n.IsValid() {
+        return "", os.ErrNotExist
+    }
 
-	model_manifest := "None"
+    result := Path()
+    if result.Error != nil && result.PrimaryPath == "" {
+        return "", result.Error
+    }
 
-	manifests, aux_manifests, _, err := Path()
-	if err != nil {
-		return "", err
-	}
+    candidatePaths := append([]string{result.PrimaryPath}, result.AuxPaths...)
 
-	primary_location:= filepath.Join(manifests, n.Filepath())
-	auxiliary_location := filepath.Join(aux_manifests, n.Filepath())
+    for _, baseDir := range candidatePaths {
+        fullPath := filepath.Join(baseDir, n.Filepath())
+        if _, err := os.ReadFile(fullPath); err == nil {
+            return fullPath, nil
+        }
+    }
 
-	_, check_err_1 := os.ReadFile(primary_location)
-	_, check_err_2 := os.ReadFile(auxiliary_location)
-
-	if check_err_1 != nil && check_err_2 != nil {
-		return "", err
-	} else if check_err_1 != nil {
-		model_manifest = auxiliary_location
-	} else {
-		model_manifest = primary_location
-	}
-
-	return model_manifest, nil
+    return "", fmt.Errorf("manifest not found for model: %s", n)
 }
 
-// PathForPull returns the path to the to be created manifest file during model pull.
+// PathForPull returns the path to create a new manifest during model pull.
+// Prefers last auxiliary path if configured, otherwise uses primary.
 func PathForPull(n model.Name) (string, error) {
-	if !n.IsValid() {
-		return "", os.ErrNotExist
-	}
+    if !n.IsValid() {
+        return "", os.ErrNotExist
+    }
 
-	model_manifest := "None"
+    result := Path()
+    
+    var baseDir string
+    // Use LAST aux path so newest drive gets new models
+    if result.HasAux && len(result.AuxPaths) > 0 {
+        lastIdx := len(result.AuxPaths) - 1
+        baseDir = result.AuxPaths[lastIdx]
+    } else if result.PrimaryPath != "" {
+        baseDir = result.PrimaryPath
+    } else {
+        return "", fmt.Errorf("no valid storage location available")
+    }
 
-	manifests, aux_manifests, fAux, err := Path()
-	if err != nil {
-		return "", err
-	}
-
-	primary_location:= filepath.Join(manifests, n.Filepath())
-	auxiliary_location := filepath.Join(aux_manifests, n.Filepath())
-
-	if fAux == true {
-		model_manifest = auxiliary_location
-	} else {
-		model_manifest = primary_location
-	}
-
-	return model_manifest, nil
+    slog.Info(fmt.Sprintf("[YOLLAMA] Pull destination set to: %s", baseDir))
+    return filepath.Join(baseDir, n.Filepath()), nil
 }
 
+// BlobsPath returns the path to a blob file, checking all configured locations.
 func BlobsPath(digest string) (string, error) {
-	digest = strings.ReplaceAll(digest, ":", "-")
+    digest = strings.ReplaceAll(digest, ":", "-")
 
-	// Get our primary and auxiliary base model paths via Path()
-	manifestsDir, auxManifestsDir, inclAux, err := Path()
-	if err != nil {
-		return "", err
-	}
+    result := Path()
+    if result.Error != nil && !result.HasAux && result.PrimaryPath == "" {
+        return "", result.Error
+    }
 
-	// Reconstruct the base models directory from the manifest directories
-	// (Moving up one level from ".../models/manifests" to ".../models")
-	primaryBase := filepath.Dir(manifestsDir)
-	primaryBlobPath := filepath.Join(primaryBase, "blobs", digest)
+    // Build all possible blob directories to check
+    var blobDirs []string
 
-	// If auxiliary pathing is healthy, check if the blob lives there first
-	if inclAux && auxManifestsDir != "None" {
-		auxBase := filepath.Dir(auxManifestsDir)
-		auxBlobPath := filepath.Join(auxBase, "blobs", digest)
+    if result.PrimaryPath != "" {
+        primaryBase := filepath.Dir(result.PrimaryPath)
+        blobDirs = append(blobDirs, filepath.Join(primaryBase, "blobs"))
+    }
 
-		// Check if the blob file actually exists in the auxiliary path
-		if _, err := os.Lstat(auxBlobPath); err == nil {
-			return auxBlobPath, nil
-		}
-	}
+    for _, auxManifestDir := range result.AuxPaths {
+        auxBase := filepath.Dir(auxManifestDir)
+        blobDirs = append(blobDirs, filepath.Join(auxBase, "blobs"))
+    }
 
-	// Fallback/Default to Primary path if not found in Aux
-	dirPath := filepath.Dir(primaryBlobPath)
-	if digest == "" {
-		dirPath = primaryBlobPath
-	}
+    // Check each blob directory for the file
+    for _, dir := range blobDirs {
+        blobsDestPath := filepath.Join(dir, "blobs")
+        blobPath := filepath.Join(blobsDestPath, digest)
+        if _, err := os.Lstat(blobPath); err == nil {
+            return blobPath, nil
+        }
+    }
 
-	if err := os.MkdirAll(dirPath, 0o755); err != nil {
-		return "", fmt.Errorf("%w: ensure path elements are traversable", err)
-	}
+    // Default to primary path if not found anywhere
+    primaryBlobDir := ""
+    if result.PrimaryPath != "" {
+        lastIdx := len(result.AuxPaths) - 1
+        blobsDestPath := filepath.Join(result.AuxPaths[lastIdx], "blobs")
+        primaryBlobDir = filepath.Dir(blobsDestPath)
+    } else if len(blobDirs) > 0 {
+        blobsDestPath := filepath.Join(result.PrimaryPath, "blobs")
+        primaryBlobDir = filepath.Dir(blobsDestPath)
+    }
 
-	return primaryBlobPath, nil
+    dirPath := primaryBlobDir
+    if digest == "" {
+        return dirPath, nil
+    }
+
+    fullPath := filepath.Join(dirPath, digest)
+    if err := os.MkdirAll(dirPath, 0o755); err != nil {
+        return "", fmt.Errorf("%w: ensure path elements are traversable", err)
+    }
+
+    return fullPath, nil
 }
-
 
 // PruneDirectory removes empty directories recursively.
 func PruneDirectory(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
+    info, err := os.Lstat(path)
+    if err != nil {
+        return err
+    }
 
-	if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-		entries, err := os.ReadDir(path)
-		if err != nil {
-			return err
-		}
+    if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+        entries, err := os.ReadDir(path)
+        if err != nil {
+            return err
+        }
 
-		for _, entry := range entries {
-			err := PruneDirectory(filepath.Join(path, entry.Name()))
-			if err != nil {
-				return err
-			}
-		}
+        for _, entry := range entries {
+            err := PruneDirectory(filepath.Join(path, entry.Name()))
+            if err != nil {
+                return err
+            }
+        }
 
-		entries, err = os.ReadDir(path)
-		if err != nil {
-			return err
-		}
+        entries, err = os.ReadDir(path)
+        if err != nil {
+            return err
+        }
 
-		if len(entries) > 0 {
-			return nil
-		}
+        if len(entries) > 0 {
+            return nil
+        }
 
-		return os.Remove(path)
-	}
+        return os.Remove(path)
+    }
 
-	return nil
+    return nil
 }

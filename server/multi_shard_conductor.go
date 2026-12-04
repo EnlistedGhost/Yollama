@@ -53,7 +53,7 @@ func PullShardedGGUFManifest(ctx context.Context, n model.Name, regOpts *registr
 
 	// Download each shard file
 	for i, shardPath := range shardPaths {
-		infoPullStr := fmt.Sprintf("[Shard %d/%d] Currently Downloading. (Pulling Model: %s)", i+1, len(shardPaths), path.Base(shardPath))
+		infoPullStr := fmt.Sprintf("Pulling: %s \n[Shard %d/%d])", path.Base(shardPath), i+1, len(shardPaths))
 
 		// Terminal/Console Status Readout and Display
 		slog.Info(infoPullStr)

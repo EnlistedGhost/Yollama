@@ -581,7 +581,9 @@ func (s *Server) ListHandler(c *gin.Context) {
 
 func (s *Server) CopyHandler(c *gin.Context) {
 	var r api.CopyRequest
-	if err := c.ShouldBindJSON(&r); errors.Is(err, io.EOF) {
+	c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("creating a copy of model %q not possible in version 0.40.4-xc1", r.Source)})
+	return
+	/*if err := c.ShouldBindJSON(&r); errors.Is(err, io.EOF) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "missing request body"})
 		return
 	} else if err != nil {
@@ -615,7 +617,7 @@ func (s *Server) CopyHandler(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": fmt.Sprintf("model %q not found", r.Source)})
 	} else if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-	}
+	}*/
 }
 
 func (s *Server) HeadBlobHandler(c *gin.Context) {
@@ -817,7 +819,7 @@ func Serve(ln net.Listener) error {
 	}
 
 	if !envconfig.NoPrune() {
-		if _, err := manifest.Manifests(false); err != nil {
+		/*if _, err := manifest.Manifests(false); err != nil {
 			slog.Warn("[YOLLAMA] | corrupt manifests detected, skipping prune operation.  Re-pull or delete to clear", "error", err)
 		} else {
 			// clean up unused layers and manifests
@@ -825,15 +827,11 @@ func Serve(ln net.Listener) error {
 				return err
 			}
 
-			manifestsPath, _, _, err := manifest.Path()
-			if err != nil {
+			manifestsPath := manifest.Path()
+			if err := manifestsPath.Remove(); err != nil {
 				return err
 			}
-
-			if err := manifest.PruneDirectory(manifestsPath); err != nil {
-				return err
-			}
-		}
+		}*/
 	}
 
 	s := &Server{
@@ -1193,11 +1191,15 @@ func (s *Server) ChatHandler(c *gin.Context) {
 	if fUnloadAndExpire {
 		msg = "Received model runner-expire request, Model is unloaded!"
 		slog.Info("[YOLLAMA] | ChatHandler:", msg)
+		return
 	}
 
 	capable := []model.Capability{model.CapabilityCompletion}
 	modelCaps := m.Capabilities()
 	// Override "OFF" thinking if user requested "ON"
+	// NOTE: This will be refactored, for now use master-
+	// override toggle via yollama-think.conf which is
+	// set in 'llama-server.go' during llama.cpp call(s).
 	req.Think = nil
 	if slices.Contains(modelCaps, model.CapabilityThinking) {
 		if req.Think != nil {
@@ -1234,6 +1236,7 @@ func (s *Server) ChatHandler(c *gin.Context) {
 	if fLoadAndRunner {
 		msg = "Received model load request, Model is now loaded!"
 		slog.Info("[YOLLAMA] | ChatHandler:", msg)
+		return
 	}
 
 	s.handleNativeChat(c, req, m, r, opts, msgs)
@@ -1301,7 +1304,7 @@ func (s *Server) handleNativeChat(c *gin.Context, req api.ChatRequest, m *Model,
 
 func (s *Server) handleChatLoadModel(c *gin.Context, req api.ChatRequest, m *Model) (bool) {
 	// Load model
-	if len(req.Messages) == 0 && req.Messages[0].Content == "" {
+	if req.Messages[0].Content == "0xec_load" {// old code: len(req.Messages) == 0 && 
 		c.JSON(http.StatusOK, api.ChatResponse{
 			Model:      req.Model,
 			CreatedAt:  time.Now().UTC(),
@@ -1318,7 +1321,7 @@ func (s *Server) handleChatLoadModel(c *gin.Context, req api.ChatRequest, m *Mod
 
 func (s *Server) handleChatUnloadModel(c *gin.Context, req api.ChatRequest, m *Model) (bool) {
 	// Unload model (Expire the runner)
-	if req.Messages[0].Content == "0x_unload" {
+	if req.Messages[0].Content == "0xfe_unload" {
 		s.sched.expireRunner(m)
 
 		c.JSON(http.StatusOK, api.ChatResponse{

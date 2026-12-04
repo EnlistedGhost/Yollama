@@ -210,7 +210,7 @@ func PullModel(ctx context.Context, name string, regOpts *registryOptions, fn fu
 
 	return nil
 }
-
+/*
 func CopyModel(src, dst model.Name) error {
 	if !dst.IsFullyQualified() {
 		return model.Unqualified(dst)
@@ -223,22 +223,19 @@ func CopyModel(src, dst model.Name) error {
 		return nil
 	}
 
-	manifests, _, _, err := manifest.Path()
-	if err != nil {
-		return err
-	}
-
-	dstpath := filepath.Join(manifests, dst.Filepath())
-	if err := os.MkdirAll(filepath.Dir(dstpath), 0o755); err != nil {
-		return err
-	}
-
 	srcpath := filepath.Join(manifests, src.Filepath())
 	srcfile, err := os.Open(srcpath)
 	if err != nil {
 		return err
 	}
 	defer srcfile.Close()
+
+	dstpath := filepath.Join(manifests, dst.Filepath())
+	if err := os.MkdirAll(filepath.Dir(dstpath), 0o755); err != nil {
+		return err
+	}
+
+
 
 	dstfile, err := os.Create(dstpath)
 	if err != nil {
@@ -249,7 +246,7 @@ func CopyModel(src, dst model.Name) error {
 	_, err = io.Copy(dstfile, srcfile)
 	return err
 }
-
+*/
 func deleteUnusedLayers(deleteMap map[string]struct{}) error {
 	// Ignore corrupt manifests to avoid blocking deletion of layers that are freshly orphaned
 	manifests, err := manifest.Manifests(true)
@@ -515,11 +512,11 @@ func verifyBlob(digest string) error {
 	}
 	defer f.Close()
 
-	fileDigest, _ := GetSHA256Digest(f)
-	if digest != fileDigest {
+	//fileDigest, _ := GetSHA256Digest(f)
+	//if digest != fileDigest {
 		// TODO: Find/Create proper anti-malformation and malicious injection checks
 		//return fmt.Errorf("%w: want %s, got %s", errDigestMismatch, digest, fileDigest)
-	}
+	//}
 
 	return nil
 }

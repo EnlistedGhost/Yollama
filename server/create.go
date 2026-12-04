@@ -250,7 +250,7 @@ func remoteURL(raw string) (string, error) {
 	if strings.HasPrefix(raw, "/") {
 		return (&url.URL{
 			Scheme: "https",
-			Host:   net.JoinHostPort("192.168.1.168", "11434"),
+			Host:   net.JoinHostPort("127.0.0.1", "11434"),
 			Path:   path.Clean(raw),
 		}).String(), nil
 	}
@@ -265,7 +265,7 @@ func remoteURL(raw string) (string, error) {
 	}
 
 	if u.Host == "" {
-		u.Host = "192.168.1.168"
+		u.Host = "127.0.0.1"
 	}
 
 	hostPart, portPart, err := net.SplitHostPort(u.Host)
@@ -426,7 +426,7 @@ func createModel(r api.CreateRequest, name model.Name, baseLayers []*layerGGML, 
 			if quantType == "" && hasSourceFP8Tensors(layer.GGML.KV()) && layer.GGML.Name() == "gguf" && layer.MediaType == "application/vnd.yollama.image.model" && slices.Contains([]string{"F16", "BF16", "F32"}, ft.String()) {
 				quantType = "Q8_0"
 			}
-			if quantType != "" && layer.GGML.Name() == "gguf" && slices.Contains([]string{"application/vnd.yollama.image.model", manifest.MediaTypeImageDraft}, layer.MediaType) {
+			/*if quantType != "" && layer.GGML.Name() == "gguf" && slices.Contains([]string{"application/vnd.yollama.image.model", manifest.MediaTypeImageDraft}, layer.MediaType) {
 				want, err := ggml.ParseFileType(quantType)
 				if err != nil {
 					return err
@@ -441,7 +441,7 @@ func createModel(r api.CreateRequest, name model.Name, baseLayers []*layerGGML, 
 					}
 					rewroteLayer = true
 				}
-			}
+			}*/
 			if !rewroteLayer && layer.rewriteForCreate && layer.GGML.Name() == "gguf" && layer.MediaType == "application/vnd.yollama.image.model" && !hasEmbeddedCompatibilityTensors(layer.GGML) {
 				var err error
 				layer, err = copyLayerWithLlamaQuantize(layer, fn)
@@ -585,10 +585,10 @@ func quantizeLayer(layer *layerGGML, quantizeType string, fn func(resp api.Progr
 }
 
 func copyLayerWithLlamaQuantize(layer *layerGGML, fn func(resp api.ProgressResponse)) (*layerGGML, error) {
-	// NOTE: Yollama conducts a bypass of verification for layers and copy 
-	// pertaining to new layers... 
+	// NOTE: Yollama conducts a bypass of double-duty overhead for layer(s) copy 
+	// pertaining to new layers during model create... 
 	//
-	// it's horribly slow and serves not purpose if the model is valid GGUF
+	// it's horribly slow and serves no purpose if the model is valid GGUF
 	return layer, nil
 }
 
@@ -1032,7 +1032,7 @@ func setParameters(layers []manifest.Layer, p map[string]any) ([]manifest.Layer,
 
 func setMessages(layers []manifest.Layer, m []api.Message) ([]manifest.Layer, error) {
 	// this leaves the old messages intact if no new messages were specified
-	// which may not be the correct behaviour
+	// which may not be the correct behavior
 	if len(m) == 0 {
 		return layers, nil
 	}
