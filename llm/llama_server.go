@@ -275,6 +275,8 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 	// Build CLI flags (minimal set) - let llama-server auto-detect the rest...
 	// DO NOT cache prompt, that's bullshit to reuse prompts, no one needs re-chewed food!
 	// Fuck drafting/MTP and speculative decoding, that's all there is to it.
+	// Typically use split-mode-layer, unless using Reka Model Streaming then use 'row'
+	// Also use NO parallelism (aka parallel=1) when using Reka Model Streaming
 	params := []string{
 		"--model", launch.modelPath,
 		"--port", strconv.Itoa(port),
@@ -284,23 +286,24 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 		"--offline",
 		"--no-warmup",
 		"--no-repack",
-		"--spec-draft-n-max", "0",
-		"--ctx-checkpoints", "0",
 		"--keep", "0",
-		"--cache-reuse", "0",
+		"--fit", "off",
+		"--no-kv-unified",
 		"--no-cache-prompt",
-		"--kv-unified",
+		"--cache-reuse", "0",
 		"--no-context-shift",
 		"--no-cache-idle-slots",
 		"--sleep-idle-seconds", "-1",
 		"--slot-prompt-similarity", "0.0",
-		"--threads", "12",
-		"--threads-http", "12",
-		"--parallel", "2",
-		"--split-mode", "layer",
-		"--fit", "on",
+		"--stream-llama-model", "16",
+		"--spec-draft-n-max", "0",
+		"--ctx-checkpoints", "0",
 		"--cache-type-k", "f16",
 		"--cache-type-v", "f16",
+		"--split-mode", "layer",
+		"--threads-http", "12",
+		"--threads", "12",
+		"--parallel", "1",
 	}
 
 	// Append additional params
@@ -524,8 +527,10 @@ func appendMmapArgs(params []string, opts api.Options) []string {
 			}
 		} else { */
     		fmt.Printf("[YOLLAMA] | (llama-server) - Llama.cpp is New-Type Version: %s\n", vMsg)
-    		params = append(params, "--load-mode", "mmap")
-    		params = append(params, "--lazy-mode", "on")
+    		params = append(params, "--load-mode", "none")
+    		params = append(params, "--lazy-mode", "off")
+    		//params = append(params, "--load-mode", "mmap")
+    		//params = append(params, "--lazy-mode", "on")
     		
     	//}
     }
@@ -777,7 +782,9 @@ func appendBatchArgs(params []string, opts api.Options) []string {
 		opts.NumBatch = BatchOpts
 	}
 
-	params = append(params, "-b", strconv.Itoa(opts.NumBatch), "-ub", strconv.Itoa(opts.NumBatch))
+	mainBatch := opts.NumBatch
+	microBatch := (mainBatch / 4)
+	params = append(params, "-b", strconv.Itoa(mainBatch), "-ub", strconv.Itoa(microBatch))
 
 	return params
 }

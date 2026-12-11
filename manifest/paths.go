@@ -266,16 +266,18 @@ func BlobsPath(digest string) (string, error) {
     }
 
     // Build all possible blob directories to check
-    var blobDirs []string
+    var blobDirs    []string
+    primaryBase     := ""
+    auxBase         := ""
 
     if result.PrimaryPath != "" {
-        primaryBase := filepath.Dir(result.PrimaryPath)
-        blobDirs = append(blobDirs, filepath.Join(primaryBase, "blobs"))
+        primaryBase = filepath.Dir(result.PrimaryPath)
+        blobDirs = append(blobDirs, primaryBase)
     }
 
     for _, auxManifestDir := range result.AuxPaths {
-        auxBase := filepath.Dir(auxManifestDir)
-        blobDirs = append(blobDirs, filepath.Join(auxBase, "blobs"))
+        auxBase = filepath.Dir(auxManifestDir)
+        blobDirs = append(blobDirs, auxBase)
     }
 
     // Check each blob directory for the file

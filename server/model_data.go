@@ -163,9 +163,11 @@ func CheckForModel(name string) (*Model, error) {
 		Digest:    mf.Digest(),
 	}
 
+	filename, err := "", nil
+	
 	for _, layer := range mf.Layers {
 		normalizedType := NormalizeMediaType(layer.MediaType)
-		filename, err := manifest.BlobsPath(layer.Digest)
+		filename, err = manifest.BlobsPath(layer.Digest)
 		if err != nil {
 			slog.Info("[YOLLAMA] | CheckForModel() - manifest blobs digest error")
 			return nil, err
