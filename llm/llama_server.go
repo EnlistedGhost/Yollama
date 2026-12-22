@@ -287,23 +287,23 @@ func startLlamaServer(launch llamaServerLaunchConfig, out io.Writer) (cmd *exec.
 		"--no-warmup",
 		"--no-repack",
 		"--keep", "0",
-		"--fit", "off",
-		"--no-kv-unified",
+		"--fit", "on",// set to off for REKA
+		"--no-kv-unified",// set to --no-kv-unified for REKA
 		"--no-cache-prompt",
 		"--cache-reuse", "0",
 		"--no-context-shift",
 		"--no-cache-idle-slots",
 		"--sleep-idle-seconds", "-1",
 		"--slot-prompt-similarity", "0.0",
-		"--stream-llama-model", "16",
+		//"--stream-llama-model", "0",// can be 16 or 32
 		"--spec-draft-n-max", "0",
 		"--ctx-checkpoints", "0",
 		"--cache-type-k", "f16",
 		"--cache-type-v", "f16",
-		"--split-mode", "layer",
+		"--split-mode", "layer",// set to row for REKA
 		"--threads-http", "12",
 		"--threads", "12",
-		"--parallel", "1",
+		"--parallel", "1",// set to 1 for REKA
 	}
 
 	// Append additional params
@@ -527,10 +527,8 @@ func appendMmapArgs(params []string, opts api.Options) []string {
 			}
 		} else { */
     		fmt.Printf("[YOLLAMA] | (llama-server) - Llama.cpp is New-Type Version: %s\n", vMsg)
-    		params = append(params, "--load-mode", "none")
-    		params = append(params, "--lazy-mode", "off")
-    		//params = append(params, "--load-mode", "mmap")
-    		//params = append(params, "--lazy-mode", "on")
+    		params = append(params, "--load-mode", "mmap")
+    		params = append(params, "--lazy-mode", "on")
     		
     	//}
     }
@@ -783,7 +781,7 @@ func appendBatchArgs(params []string, opts api.Options) []string {
 	}
 
 	mainBatch := opts.NumBatch
-	microBatch := (mainBatch / 4)
+	microBatch := (mainBatch / 2)
 	params = append(params, "-b", strconv.Itoa(mainBatch), "-ub", strconv.Itoa(microBatch))
 
 	return params
@@ -885,8 +883,8 @@ func appendThinkingArgs(params []string, opts api.Options) []string {
 	} else if (ThinkOpts) {
 		fmt.Printf("[YOLLAMA] | ✅ (llama-server) Using configured Thinking/Reasoning setting: Thinking ON\n")
 		params = append(params, "--reasoning", "on", "--reasoning-format", "deepseek-legacy")
-		// Temporarily static value until config handling is updated
-		params = append(params, "--reasoning-budget", "2048")
+		// Temporarily use unlimited thinking budget
+		params = append(params, "--reasoning-budget", "-1")
 	} else {
 		fmt.Printf("[YOLLAMA] | ❔ (llama-server) Using configured Thinking/Reasoning setting: Thinking OFF\n")
 		params = append(params, "--reasoning", "off", "--reasoning-format", "deepseek-legacy")
