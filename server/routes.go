@@ -728,6 +728,7 @@ func (s *Server) GenerateRoutes() (http.Handler, error) {
 		"User-Agent",
 		"Accept",
 		"X-Requested-With",
+		"X-Job-Id",
 	}
 	corsConfig.AllowOrigins = envconfig.AllowedOrigins()
 
@@ -758,11 +759,20 @@ func (s *Server) GenerateRoutes() (http.Handler, error) {
 	r.POST("/api/copy", s.CopyHandler)
 
 	// Inference
-	r.POST("/api/chat", s.withInferenceRequestLogging("/api/chat", s.ChatHandler)...)
+	chatHandlers := append(
+		[]gin.HandlerFunc{detachedChatMiddleware()},
+		s.withInferenceRequestLogging("/api/chat", s.ChatHandler)...,
+	)
+	r.POST("/api/chat", chatHandlers...)
+	r.GET("/api/job/:id", handleStreamJobGin)
 
-	// Stop/Unload (Single or All)
+	// Stop (Single - favors stop without unload per-jobID)
+	// 		(Note: Will unload model if no JobID is provided)
 	r.POST("/api/stop", s.StopModelHandler)
-	r.POST("/api/stop_all", s.StopAllModelsHandler)
+
+	// Unload (Single or All)
+	r.POST("/api/unload", s.UnloadModelHandler)
+	r.POST("/api/stop_all", s.UnloadAllModelsHandler)
 
 	return r, nil
 }

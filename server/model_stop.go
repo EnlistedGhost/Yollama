@@ -2,15 +2,14 @@ package server
 
 import (
 	"net/http"
-	"time"
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
 )
 
 type StopRequest struct {
-	Model string `json:"model"`
-	sched         *Scheduler
+	JobID string `json:"job_id"`
+	sched *Scheduler
 }
 
 func (s *Server) StopModelHandler(c *gin.Context) {
@@ -20,72 +19,44 @@ func (s *Server) StopModelHandler(c *gin.Context) {
 		return
 	}
 
-	model, err := CheckForModel(req.Model)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Model not found in system manifest"})
+	if req.JobID != "" {
+		cancelStreamJobByID(req.JobID)
+		slog.Info("Successfully stopped Model/Job with Job_ID: ", req.JobID)
+		c.JSON(http.StatusOK, gin.H{
+			"status": "stopped",
+			"job_id": req.JobID,
+			"message": "Model/JobID was stopped Successfully",
+		})
 		return
 	}
-
-	// Convert user string to scheduler model key format
-	modelKey := schedulerModelKey(model)
-
-	// Thread-safely
-	s.sched.loadedMu.Lock()
-	runner, ok := s.sched.loaded[modelKey]
-	s.sched.loadedMu.Unlock()
-
-	if !ok || runner == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Model is not currently loaded in VRAM"})
-		return
-	}
-
-	// Lock runner references, modify lifespan natively
-	runner.refMu.Lock()
-	
-	// Force expiration metadata now
-	runner.expiresAt = time.Now()
-	
-	if runner.expireTimer != nil {
-		runner.expireTimer.Stop()
-		runner.expireTimer = nil
-	}
-	runner.sessionDuration = 0
-
-	// Forcefully close llama-server connection
-	if runner.llama != nil {
-		runner.llama.Close() 
-	}
-
-	// Toss into expiration queue
-	s.sched.expiredCh <- runner
-	runner.refMu.Unlock()
 
 	// Return informative status
-	slog.Info("Started VRAM eviction for model", "model", req.Model)
+	slog.Info("Failed to stop model/job: No JobID Provided!")
 	c.JSON(http.StatusOK, gin.H{
-		"status": "success",
-		"message": "Model stopped and evicted from VRAM: " + req.Model,
+		"status": "failure",
+		"job_id": "Null",
+		"message": "No Job ID Was Provided, No models were stopped!",
 	})
 }
 
-// Flush all active runners out of VRAM instantly
-func (s *Server) StopAllModelsHandler(c *gin.Context) {
-	var req StopRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
-		return
+func StopAllModelHandler() int {
+	slog.Info("Attempted an full halt of all JobID runs")
+	defaultStreamJobs.mu.Lock()
+	active := make([]*streamJob, 0, len(defaultStreamJobs.jobs))
+	for _, job := range defaultStreamJobs.jobs {
+		if !job.done {
+			active = append(active, job)
+		}
 	}
-	
-	slog.Info("Global VRAM purge requested")
+	defaultStreamJobs.mu.Unlock()
 
+	for _, job := range active {
+		if job.cancel != nil {
+			job.cancel()
+		}
+		job.finish(nil)
+	}
 
-	// Trigger native routine
-	s.sched.unloadAllRunners()
-
-	// Don't call srvr.Close() or done() here, 
-	// keep  main Go API server alive
-	c.JSON(http.StatusOK, gin.H{
-		"status": "success",
-		"message": "All model runners terminated. VRAM flushed.",
-	})
+	slog.Info("Successfully completed a full halt of all JobIDs")
+	return len(active)
 }
